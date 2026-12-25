@@ -193,7 +193,7 @@ Source-generated logging utilizes `LoggerMessage.Define` and performs an `ILogge
 
 As a final example of _boxing_, I want to highlight `System.Diagnostics.TagList`. `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags inline and creating a heap-backed store for all tags when a ninth tag is added.
 
-When `TagList` was implemented, a mistake was made that cannot be fixed without a binary-breaking change:
+When `TagList` was implemented, [a mistake was made][github-dotnet-runtime-issues-119394] that cannot be fixed without a binary-breaking change:
 The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`; it returns an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` provides a `GetEnumerator()` implementation that returns the nested `List<T>.Enumerator` value type, alongside explicit generic and non-generic interface implementations inherited from `IEnumerable<T>`.
 
 ```CSharp
@@ -473,3 +473,4 @@ Thank you very much for reading this blog post.
 [docs-dotnet-csharp-language-reference-statements-iteration-statements-the-foreach-statement]: https://learn.microsoft.com/dotnet/csharp/language-reference/statements/iteration-statements?wt.mc_id=DT-MVP-5005026#the-foreach-statement
 [docs-dotnet-csharp-programming-guide-types-boxing-and-unboxing]: https://learn.microsoft.com/dotnet/csharp/programming-guide/types/boxing-and-unboxing?wt.mc_id=DT-MVP-5005026
 [blog-dotnet-performance-improvements-in-net-10]: https://devblogs.microsoft.com/dotnet/performance-improvements-in-net-10/?wt.mc_id=DT-MVP-5005026
+[github-dotnet-runtime-issues-119394]: https://github.com/dotnet/runtime/issues/119394
