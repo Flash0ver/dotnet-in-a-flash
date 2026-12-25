@@ -17,11 +17,11 @@
 
 ## Remarks
 
-As I am not all too familiar with international holidays in general, I am unfamiliar with Boxing Day in particular. So I am about to commit an off-by-one error by publishing this blog post about _Boxing_ (and _Unboxing_) one day early on `2026-12-25`.
+As I am not very familiar with international holidays in general, I am also unfamiliar with _Boxing Day_ in particular. So I am about to make an off-by-one error by publishing this blog post about _Boxing_ (and _Unboxing_) one day early on `2026-12-25`.
 
 ## Boxing
 
-When converting a value type (`struct`) to either an `object` or an `interface` that the type implements, implicitly or explicitly, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
+When converting a value type (`struct`) to an `object` or an `interface` that the type implements, either implicitly or explicitly, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
 
 ```CSharp
 int number = 2026;
@@ -40,7 +40,7 @@ Console.WriteLine($"Implicit: {@implicit.ToString("yyyy-MM-dd HH:mm:ss.fffffff",
 Console.WriteLine($"Explicit: {@explicit.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture)}"); // Explicit: 2026-12-25 06:00:00.0000000
 ```
 
-For members receiving `object`, you can essentially pass any reference type (`class`) and any value type (`struct`). Not a `ref struct` though, like `Span<T>` and `ReadOnlySpan<T>`, as such types cannot be boxed because they must only live on the stack.
+For members receiving `object`, you can generally pass either a reference type (`class`) or a value type (`struct`). You cannot pass a `ref struct`, though, such as `Span<T>` or `ReadOnlySpan<T>`, because such types cannot be boxed and must live only on the stack.
 
 ```CSharp
 DateOnly date = new(2026, 12, 25);
@@ -49,7 +49,7 @@ string text = String.Format(CultureInfo.InvariantCulture, "Date: {0}, Time: {1}"
 Console.WriteLine(text); // Date: 12/25/2026, Time: 06:00
 ```
 
-However, although powerful, _boxing_ conversions are not for free, as a new independent object is instantiated on the heap:
+Although powerful, _boxing_ conversions are not free because a new, independent object is allocated on the heap:
 
 ```CSharp
 int value = 1;
@@ -60,8 +60,7 @@ Console.WriteLine($"Value: {value}"); // Value: 2
 Console.WriteLine($"Box: {box}"); // Box: 1
 ```
 
-Let's deliver some proof via `BenchmarkDotNet`.
-For both runtime duration and heap memory allocated.
+Let's provide some evidence with `BenchmarkDotNet`, measuring both runtime duration and heap memory allocation.
 
 > [!NOTE]
 > `BenchmarkDotNet` is a framework for authoring and executing micro-benchmarks.
@@ -87,12 +86,12 @@ public IFormattable Boxing_Int32_To_Interface() => _number;
 | Boxing_Int32_To_Interface     |  5.480 ns |      24 B |
 ```
 
-In order to avoid these _boxing_ allocations, generic types and members can be used, such as `List<T>`, `Span<T>`, and LINQ extension methods.
+To avoid these _boxing_ allocations, use generic types and members such as `List<T>`, `Span<T>`, and LINQ extension methods.
 
 ### Example: ImmutableArray
 
-Let's take `ImmutableArray<T>` as an example. `ImmutableArray<T>` is a thin wrapper over an _SZ Array_, implemented as a `struct`, with none of its members allowing mutation
-`ImmutableArray<T>` also implements the `IEnumerable<T>` interface, rendering it eligible for all the `System.Linq.Enumerable` extension methods. Since these invocations would incur an implicit _boxing_ operation to `IEnumerable<T>`, there are also `System.Linq.ImmutableArrayExtensions` that accept an `ImmutableArray<T>` in order to avoid _boxing_, like `Select` and `Where`. However, there is currently no such overload for `Sum`, hence the compiler binds to a method of the `IEnumerable<T>` variant that causes a _boxing_ allocation at runtime.
+Let's take `ImmutableArray<T>` as an example. `ImmutableArray<T>` is a thin wrapper over an _SZ Array_, implemented as a `struct`, and none of its members allow mutation.
+`ImmutableArray<T>` also implements the `IEnumerable<T>` interface, making it eligible for all the `System.Linq.Enumerable` extension methods. Because these invocations would incur an implicit _boxing_ operation to `IEnumerable<T>`, `System.Linq.ImmutableArrayExtensions` provides overloads for `ImmutableArray<T>` that avoid _boxing_, such as `Select` and `Where`. However, it does not currently provide a `Sum` overload, so the compiler binds to the `IEnumerable<T>` overload, which causes a _boxing_ allocation at runtime.
 
 ```CSharp
 private ImmutableArray<int> _array;
@@ -121,14 +120,14 @@ public int Sum_Span()
 
 The last benchmark shows an alternative using `AsSpan`. Typically, conversion methods prefixed with `As` are allocation-free, whereas conversion methods starting with `To` (e.g. `ToString`) may cause heap allocations.
 
-Additionally, the last benchmark also shows the use of "Generic Math". Generic math was introduced in **.NET 7** (previewed in **.NET 6**) that comprises a set of generic interfaces that enable writing generic algorithms.
-For example, members on `System.Math` are mostly of type `double`, requiring a separate `System.MathF` for `float`-based arithmetic. Also the `System.Linq.Enumerable.Sum` extension method has five overloads (`int`, `long`, `float`, `double`, `decimal`).
-Now, with generic math, you can write a single Sum-Method that works with every numeric type satisfying the required generic interfaces. Well, at least you do not need to overload by numeric type anymore, but perhaps by generic collection type (e.g. `T[], IEnumerable<T>`, `ReadOnlySpan<T>`) in order to combine broad support and great performance.
+Additionally, the last benchmark also shows the use of "generic math". Introduced in **.NET 7** (and previewed in **.NET 6**), generic math comprises a set of generic interfaces that enable writing generic algorithms.
+Historically, members of `System.Math` primarily operate on `double`, requiring a separate `System.MathF` type for `float`-based arithmetic. The `System.Linq.Enumerable.Sum` extension method even has five overloads (`int`, `long`, `float`, `double`, and `decimal`).
+With generic math, you can write a single `Sum` method that works with every numeric type that satisfies the required generic interfaces. This eliminates the need to overload by numeric type, although you may still need to overload by collection type (for example, `T[]`, `IEnumerable<T>`, or `ReadOnlySpan<T>`) to combine broad support with high performance.
 
 ### Example: Logging
 
-Consider this `ILogger` Extension Method: `Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(this ILogger logger, string? message, params object?[] args)`.
-Passing `args` to format the message template will not only allocate an `object`-Array but will also box each instance of a value type passed.
+Consider this `ILogger` extension method: `Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(this ILogger logger, string? message, params object?[] args)`.
+Passing `args` to format the message template not only allocates an `object` array but also boxes each value type passed in the array.
 This is why high-performance logging and compile-time logging source generation were introduced:
 
 ```CSharp
@@ -159,16 +158,16 @@ private partial void LogDate(int year, int month, int day);
 | Log_Method        |  5.561 ns |         - |
 ```
 
-The _120 bytes_ allocated stem from the implicitly created `params`-`object`-Array, comprising an `object[3]` (_48 bytes_) plus 3 x _boxing_ of `int` (_24 B_ each).
+The 120 bytes allocated come from the implicitly created `params` `object` array: an `object[3]` (48 bytes), plus three _boxed_ `int` values (24 bytes each).
 
 Source-generated logging utilizes `LoggerMessage.Define` and performs an `ILogger.IsEnabled(LogLevel)`-check to achieve the best performance.
 
 ### Example: TagList
 
-As a final example for _boxing_, I want to highlight `System.Diagnostics.TagList`. The `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags on the stack and instead creating a backing store on the heap for 9 or more tags.
+As a final example of _boxing_, I want to highlight `System.Diagnostics.TagList`. `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags inline and creating a heap-backed store for all tags when a ninth tag is added.
 
 When implementing the `TagList`, a mistake was made that cannot be fixed without a binary-breaking change:
-The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`, but an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` has an implementation of `GetEnumerator()` that returns the nested `List<T>.Enumerator` value type, alongside the generic and non-generic explicit interface implementations inherited from `IEnumerable<T>`.
+The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`; it returns an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` has a `GetEnumerator()` implementation that returns the nested `List<T>.Enumerator` value type, alongside explicit generic and non-generic interface implementations inherited from `IEnumerable<T>`.
 
 ```CSharp
 namespace System.Collections.Generic
@@ -220,7 +219,7 @@ namespace System.Diagnostics
 }
 ```
 
-This performance patterns (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But without returning the nested `struct`-Enumerator in the method signature, yet instantiating it in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
+This performance pattern (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But if the method signature does not return the nested `struct` enumerator and instead instantiates it only in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
 
 ```CSharp
 public static void Enumerate(List<KeyValuePair<string, object?>> list)
@@ -235,12 +234,12 @@ public static void Enumerate(List<KeyValuePair<string, object?>> list)
 [CompilerGenerated]
 public static void Lowered(List<KeyValuePair<string, object?>> list)
 {
-  List<KeyValuePair<string, object>>.Enumerator enumerator = list.GetEnumerator();
+  List<KeyValuePair<string, object?>>.Enumerator enumerator = list.GetEnumerator();
   try
   {
     while (enumerator.MoveNext())
     {
-      KeyValuePair<string, object> element = enumerator.Current;
+      KeyValuePair<string, object?> element = enumerator.Current;
     }
   }
   finally
@@ -263,12 +262,12 @@ public static void Enumerate(in TagList tags)
 [CompilerGenerated]
 public static void Enumerate(in TagList tags)
 {
-  IEnumerator<KeyValuePair<string, object>> enumerator = tags.GetEnumerator();
+  IEnumerator<KeyValuePair<string, object?>> enumerator = tags.GetEnumerator();
   try
   {
     while (enumerator.MoveNext())
     {
-      KeyValuePair<string, object> tag = enumerator.Current;
+      KeyValuePair<string, object?> tag = enumerator.Current;
     }
   }
   finally
@@ -281,11 +280,11 @@ public static void Enumerate(in TagList tags)
 
 Note the use of `List<T>.Enumerator` for the `List<T>`, and the use of `IEnumerator<T>` for the `TagList`.
 
-Also note that passing the `TagList` "by-ref" avoids a copy-by-value of this larger `struct` that holds eight `KeyValuePair<string, object?>` instances on the stack.
+Also note that passing `TagList` _by reference_ (`ByRef` in _Visual Basic_) avoids copying this larger `struct`, which holds up to eight `KeyValuePair<string, object?>` instances on the stack.
 
-Iterating through a `TagList` via a `foreach` statement boxes this large `struct` by converting the instantiated `TagList.Enumerator` to an `IEnumerator<T>`.
-But not to worry ... **.NET 10** to the rescue:
-The JIT can now apply _devirtualization_ (and possibly _inlining_) - powered by _Dynamic PGO_ (_profile-guided optimization_) - in order to "see through" the signature and see the actual `struct`-based Enumerator type.
+Iterating through a `TagList` with a `foreach` statement boxes this large `struct` when the instantiated `TagList.Enumerator` is converted to an `IEnumerator<T>`.
+Don't worry, though: **.NET 10** provides a solution.
+The JIT can now apply _devirtualization_ (and possibly _inlining_) - powered by _Dynamic PGO_ (_profile-guided optimization_) - to "see through" the interface signature and identify the actual `struct`-based enumerator type.
 
 ```CSharp
 private List<KeyValuePair<string, object?>> _list = null!;
@@ -347,8 +346,8 @@ There is so much more that can be discussed about `TagList`. But this is a post 
 
 ## Unboxing
 
-_Unboxing_ is the inverse operation of converting the value type back from `object` - or an implemented `interface` - and possibly putting the value on the stack.
-_Unboxing_ is always explicit, as it may fail with an `NullReferenceException` or an `InvalidCastException`.
+_Unboxing_ is the inverse operation: extracting a value type from an `object` or an implemented `interface` and copying it into a value-type variable, which may reside on the stack.
+It is always explicit because it may fail with a `NullReferenceException` or an `InvalidCastException`.
 
 ```CSharp
 object boxed = 2026;
@@ -369,7 +368,7 @@ Console.WriteLine($"Unboxed: {date.ToString("yyyy-MM-dd HH:mm:ss.fffffff", Cultu
 _ = (DateTime)boxed; // System.InvalidCastException: Unable to cast object of type 'System.DateTimeOffset' to type 'System.DateTime'.
 ```
 
-With a defensive type cast, a potential `InvalidCastException` can be avoided:
+You can avoid a potential `InvalidCastException` with a defensive type cast:
 
 ```CSharp
 object boxed = 2026;
@@ -384,13 +383,13 @@ else if (boxed is int int32)
 }
 ```
 
-Just like _Boxing_, _Unboxing_ is not for free either. Although no additional heap allocations are caused, a rather heavy type cast is still performed.
+Like _boxing_, _unboxing_ is not free. It does not cause additional heap allocations, but it still performs a relatively expensive type cast.
 
 ### Example: Unsafe
 
-Is any blog post by me complete without entering the danger zone? Hmm ... this should make me think ... anyway.
-In cases where a member receving an `object` is invoked many times with different values of the same value type, you might consider using `System.Runtime.CompilerServices.Unsafe.Unbox<T>(object)` for a hot path.
-With `Unsafe.Unbox<T>(object)` you receive a _mutable ref_ to a boxed value, so you can reuse the same box multiple times.
+Is any of my blog posts complete without entering the danger zone? Hmm ... I should think about that sometime, but it is not this day ... anyway.
+When a member that receives an `object` is invoked repeatedly with values of the same value type, you might consider using `System.Runtime.CompilerServices.Unsafe.Unbox<T>(object)` on a hot path.
+`Unsafe.Unbox<T>(object)` returns a _mutable reference_ to the boxed value, allowing you to modify and reuse the same box.
 
 ```CSharp
 object box = new PointF(1.0f, 2.0f);
@@ -405,7 +404,7 @@ point.Y = 5.0f;
 Method(box);
 ```
 
-The above reuses a single box of _24 bytes_, rather than _boxing_ the mutable value type three times and allocating _72 bytes_.
+The example above reuses a single 24-byte box instead of boxing the mutable value type three times and allocating 72 bytes.
 
 The method `Unbox<T>(object)` is not without reason in the `Unsafe` class, so be aware:
 
@@ -414,7 +413,7 @@ The method `Unbox<T>(object)` is not without reason in the `Unsafe` class, so be
 
 ## Summary
 
-Materializing my knowledge of _boxing_ and _unboxing_, and analyzing the performance implications of this concept, has led us to exploring techniques to avoid the potential overhead involved.
+By reviewing my understanding of _boxing_ and _unboxing_ and analyzing their performance implications, we explored techniques for avoiding the potential overhead.
 Thank you very much for reading this blog post.
 
 ## Would you like to know more?
