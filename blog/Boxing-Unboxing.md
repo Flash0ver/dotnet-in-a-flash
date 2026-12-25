@@ -28,7 +28,7 @@ int number = 2026;
 object @implicit = number;
 var @explicit = (object)number;
 
-Console.WriteLine($"ReferenceEquals: {@implicit == @explicit}"); // ReferenceEquals: False
+Console.WriteLine($"ReferenceEquals: {Object.ReferenceEquals(@implicit, @explicit)}"); // ReferenceEquals: False
 ```
 
 ```CSharp
@@ -60,7 +60,7 @@ Console.WriteLine($"Value: {value}"); // Value: 2
 Console.WriteLine($"Box: {box}"); // Box: 1
 ```
 
-Let's provide some evidence with `BenchmarkDotNet`, measuring both runtime duration and heap memory allocation.
+Let's gather evidence with `BenchmarkDotNet`, measuring both runtime duration and heap memory allocation.
 
 > [!NOTE]
 > `BenchmarkDotNet` is a framework for authoring and executing micro-benchmarks.
@@ -79,12 +79,18 @@ public object Boxing_Int32_To_Object() => _number;
 public IFormattable Boxing_Int32_To_Interface() => _number;
 ```
 
-```markdown
+````markdown
+```
+BenchmarkDotNet v0.16.0-preview.2, Windows 10 (10.0.19045.7943/22H2/2022Update)
+Intel Core i7-8550U CPU 1.80GHz (Max: 1.99GHz) (Kaby Lake R), 1 CPU, 8 logical and 4 physical cores
+  DefaultJob : .NET 11.0.1 (11.0.1, 11.0.126.57004), X64 RyuJIT x86-64-v3
+```
+
 | Method                        | Mean      | Allocated |
 |------------------------------ |----------:|----------:|
-| Boxing_Int32_To_Object        |  6.038 ns |      24 B |
-| Boxing_Int32_To_Interface     |  5.480 ns |      24 B |
-```
+| Boxing_Int32_To_Object        |  4.517 ns |      24 B |
+| Boxing_Int32_To_Interface     |  4.590 ns |      24 B |
+````
 
 To avoid these _boxing_ allocations, use generic types and members such as `List<T>`, `Span<T>`, and LINQ extension methods.
 
@@ -118,7 +124,22 @@ public int Sum_Span()
 }
 ```
 
-The last benchmark shows an alternative using `AsSpan`. Typically, conversion methods prefixed with `As` are allocation-free, whereas conversion methods starting with `To` (e.g. `ToString`) may cause heap allocations.
+````markdown
+```
+BenchmarkDotNet v0.16.0-preview.2, Windows 10 (10.0.19045.7943/22H2/2022Update)
+Intel Core i7-8550U CPU 1.80GHz (Max: 1.99GHz) (Kaby Lake R), 1 CPU, 8 logical and 4 physical cores
+  DefaultJob : .NET 11.0.1 (11.0.1, 11.0.126.57004), X64 RyuJIT x86-64-v3
+```
+
+| Method             | Mean      | Allocated |
+|------------------- |----------:|----------:|
+| Sum_Enumerable     |  7.982 ns |         - |
+| Sum_ImmutableArray | 21.080 ns |      24 B |
+| Sum_Span           |  6.425 ns |         - |
+````
+
+The last benchmark shows an alternative using `AsSpan`.
+Typically, conversion methods prefixed with `As` provide an allocation-free view over existing data, whereas conversion methods starting with `To` (e.g. `ToString`) often create a copy or another new representation. These prefixes do not guarantee allocation behavior for every API.
 
 Additionally, the last benchmark also shows the use of "generic math". Introduced in **.NET 7** (and previewed in **.NET 6**), generic math comprises a set of generic interfaces that enable writing generic algorithms.
 Historically, members of `System.Math` primarily operate on `double`, requiring a separate `System.MathF` type for `float`-based arithmetic. The `System.Linq.Enumerable.Sum` extension method even has five overloads (`int`, `long`, `float`, `double`, and `decimal`).
@@ -151,12 +172,18 @@ public void Log_Method() => LogDate(_date.Year, _date.Month, _date.Day);
 private partial void LogDate(int year, int month, int day);
 ```
 
-```markdown
+````markdown
+```
+BenchmarkDotNet v0.16.0-preview.2, Windows 10 (10.0.19045.7943/22H2/2022Update)
+Intel Core i7-8550U CPU 1.80GHz (Max: 1.99GHz) (Kaby Lake R), 1 CPU, 8 logical and 4 physical cores
+  DefaultJob : .NET 11.0.1 (11.0.1, 11.0.126.57004), X64 RyuJIT x86-64-v3
+```
+
 | Method            | Mean      | Allocated |
 |------------------ |----------:|----------:|
-| Logger_Extensions | 59.085 ns |     120 B |
-| Log_Method        |  5.561 ns |         - |
-```
+| Logger_Extensions | 50.195 ns |     120 B |
+| Log_Method        |  4.859 ns |         - |
+````
 
 The 120 bytes allocated come from the implicitly created `params` `object` array: an `object[3]` (48 bytes), plus three _boxed_ `int` values (24 bytes each).
 
@@ -166,8 +193,8 @@ Source-generated logging utilizes `LoggerMessage.Define` and performs an `ILogge
 
 As a final example of _boxing_, I want to highlight `System.Diagnostics.TagList`. `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags inline and creating a heap-backed store for all tags when a ninth tag is added.
 
-When implementing the `TagList`, a mistake was made that cannot be fixed without a binary-breaking change:
-The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`; it returns an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` has a `GetEnumerator()` implementation that returns the nested `List<T>.Enumerator` value type, alongside explicit generic and non-generic interface implementations inherited from `IEnumerable<T>`.
+When `TagList` was implemented, a mistake was made that cannot be fixed without a binary-breaking change:
+The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`; it returns an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` provides a `GetEnumerator()` implementation that returns the nested `List<T>.Enumerator` value type, alongside explicit generic and non-generic interface implementations inherited from `IEnumerable<T>`.
 
 ```CSharp
 namespace System.Collections.Generic
@@ -219,7 +246,7 @@ namespace System.Diagnostics
 }
 ```
 
-This performance pattern (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But if the method signature does not return the nested `struct` enumerator and instead instantiates it only in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
+This performance pattern (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But if the public method signature does not return the nested `struct` enumerator and instead instantiates it only in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
 
 ```CSharp
 public static void Enumerate(List<KeyValuePair<string, object?>> list)
@@ -280,7 +307,7 @@ public static void Enumerate(in TagList tags)
 
 Note the use of `List<T>.Enumerator` for the `List<T>`, and the use of `IEnumerator<T>` for the `TagList`.
 
-Also note that passing `TagList` _by reference_ (`ByRef` in _Visual Basic_) avoids copying this larger `struct`, which holds up to eight `KeyValuePair<string, object?>` instances on the stack.
+Also note that passing `TagList` _by reference_ (`ByRef` in _Visual Basic_) avoids copying this larger `struct`, which holds up to eight `KeyValuePair<string, object?>` values in its inline storage.
 
 Iterating through a `TagList` with a `foreach` statement boxes this large `struct` when the instantiated `TagList.Enumerator` is converted to an `IEnumerator<T>`.
 Don't worry, though: **.NET 10** provides a solution.
@@ -332,15 +359,22 @@ public KeyValuePair<string, object?> Iterate_TagList_Enumerator()
 }
 ```
 
-```markdown
+````markdown
+```
+BenchmarkDotNet v0.16.0-preview.2, Windows 10 (10.0.19045.7943/22H2/2022Update)
+Intel Core i7-8550U CPU 1.80GHz (Max: 1.99GHz) (Kaby Lake R), 1 CPU, 8 logical and 4 physical cores
+  .NET 9.0  : .NET 9.0.11 (9.0.11, 9.0.1125.51716), X64 RyuJIT x86-64-v3
+  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v3
+```
+
 | Method                     | Runtime   | Mean      | Allocated |
 |--------------------------- |---------- |----------:|----------:|
-| Iterate_List_Enumerator    | .NET 9.0  |  7.456 ns |         - |
-| Iterate_List_Enumerator    | .NET 10.0 |  4.606 ns |         - |
+| Iterate_List_Enumerator    | .NET 9.0  |  6.042 ns |         - |
+| Iterate_List_Enumerator    | .NET 10.0 |  4.047 ns |         - |
 |                            |           |           |           |
-| Iterate_TagList_Enumerator | .NET 9.0  | 51.086 ns |     168 B |
-| Iterate_TagList_Enumerator | .NET 10.0 | 31.345 ns |         - |
-```
+| Iterate_TagList_Enumerator | .NET 9.0  | 43.482 ns |     168 B |
+| Iterate_TagList_Enumerator | .NET 10.0 | 26.124 ns |         - |
+````
 
 There is so much more that can be discussed about `TagList`. But this is a post for another time.
 
