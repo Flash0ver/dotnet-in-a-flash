@@ -1,8 +1,7 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
-using System.Numerics.Tensors;
+using System.Drawing;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Diagnosers;
@@ -10,20 +9,23 @@ using BenchmarkDotNet.Running;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+#if NET10_0_OR_GREATER
+using System.Numerics.Tensors;
+#endif
+
 Console.WriteLine("Hello, World!");
 
-// IConfig config = ManualConfig.Create(DefaultConfig.Default)
-// 	.AddDiagnoser(new MemoryDiagnoser(new MemoryDiagnoserConfig(false)))
-// 	.HideColumns("Error", "StdDev");
+IConfig config = ManualConfig.Create(DefaultConfig.Default)
+	.AddDiagnoser(new MemoryDiagnoser(new MemoryDiagnoserConfig(false)))
+	.HideColumns("Job", "Error", "StdDev", "Ratio", "Alloc Ratio");
 
-_ = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, null);
+_ = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config);
 
-[ShortRunJob]
 public class BoxingUnboxingBenchmarks
 {
 	private int _number;
-	private object _object;
-	private IFormattable _interface;
+	private object _object = null!;
+	private IFormattable _interface = null!;
 
 	[GlobalSetup]
 	public void Setup()
@@ -56,13 +58,46 @@ public class BoxingUnboxingBenchmarks
 	{
 		return (int)_interface;
 	}
+
+	[Benchmark]
+	public void Boxing_Multiple_Boxes()
+	{
+		var value = new PointF(1.0f, 2.0f);
+		Method(value);
+
+		value.Y = 3.0f;
+		Method(value);
+
+		value.X = 4.0f;
+		value.Y = 5.0f;
+		Method(value);
+	}
+
+	[Benchmark]
+	public void Boxing_Single_Box()
+	{
+		object box = new PointF(1.0f, 2.0f);
+		Method(box);
+
+		Unsafe.Unbox<PointF>(box).Y = 3.0f;
+		Method(box);
+
+		ref PointF point = ref Unsafe.Unbox<PointF>(box);
+		point.X = 4.0f;
+		point.Y = 5.0f;
+		Method(box);
+	}
+
+	private static void Method(object value)
+	{
+		GC.KeepAlive(value);
+	}
 }
 
-[ShortRunJob]
 public class CollectionBenchmarks
 {
 	private ImmutableArray<int> _array;
-	private IEnumerable<int> _enumerable;
+	private IEnumerable<int> _enumerable = null!;
 
 	[GlobalSetup]
 	public void Setup()
@@ -93,10 +128,9 @@ public class CollectionBenchmarks
 #endif
 }
 
-[ShortRunJob]
 public partial class LoggingBenchmarks
 {
-	private ILogger<LoggingBenchmarks> _logger;
+	private ILogger<LoggingBenchmarks> _logger = null!;
 	private DateOnly _date;
 
 	[GlobalSetup]
@@ -124,11 +158,9 @@ public partial class LoggingBenchmarks
 	private partial void LogDate(int year, int month, int day);
 }
 
-[ShortRunJob]
-[MemoryDiagnoser]
 public class ForEachBenchmarks
 {
-	private List<KeyValuePair<string, object?>> _list;
+	private List<KeyValuePair<string, object?>> _list = null!;
 	private TagList _tags;
 
 	[GlobalSetup]
@@ -139,7 +171,7 @@ public class ForEachBenchmarks
 			new KeyValuePair<string, object?>("key.one", "value-1"),
 			new KeyValuePair<string, object?>("key.two", "value-2"),
 		];
-		_tags = new TagList()
+		_tags = new TagList
 		{
 			{ "key.one", "value-1" },
 			{ "key.two", "value-2" },
@@ -201,18 +233,37 @@ public class ForEachBenchmarks
 	}
 }
 
-[ShortRunJob]
 public class AllocationBenchmarks
 {
 	[Benchmark]
-	public object Object()
+	public object Create_Object()
 	{
 		return new object();
 	}
 
 	[Benchmark]
-	public object[] Array_3()
+	public object[] Create_Array_3()
 	{
 		return new object[3];
+	}
+
+	[Benchmark]
+	public object Box_ImmutableArray()
+	{
+		return ImmutableArray<int>.Empty;
+	}
+
+	[Benchmark]
+	public object Box_TagList()
+	{
+		TagList tags = default;
+		IEnumerable<KeyValuePair<string, object?>> boxed = tags;
+		return boxed;
+	}
+
+	[Benchmark]
+	public object Box_PointF()
+	{
+		return new PointF();
 	}
 }

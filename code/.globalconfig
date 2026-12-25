@@ -1,5 +1,21 @@
 is_global = true
 
+# CA1050: Declare types in namespaces
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1050
+dotnet_diagnostic.CA1050.severity = none
+
 # CA1303: Do not pass literals as localized parameters
 # https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1303
 dotnet_diagnostic.CA1303.severity = none
+
+# CA1515: Consider making public types internal
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1515
+dotnet_diagnostic.CA1515.severity = none
+
+# CA1707: Identifiers should not contain underscores
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1707
+dotnet_diagnostic.CA1707.severity = none
+
+# CA1822: Mark members as static
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1822
+dotnet_diagnostic.CA1822.severity = none
