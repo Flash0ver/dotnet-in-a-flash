@@ -1,7 +1,7 @@
 # Boxing and Unboxing
 
 > [!NOTE]
-> This post is part of the [2026 C# Advent calendar](https://csadvent.christmas): two C# posts a day, December 1–25.
+> This post is part of the [2026 C# Advent calendar][csharp-advent]: two C# posts a day, December 1–25.
 
 ## Index
 - [Remarks](#remarks)
@@ -17,11 +17,11 @@
 
 ## Remarks
 
-As I am not all to familiar with international holidays in general, I am unfamiliar with the Boxing Day in particular. So I am about to commit a off-by-one error by publishing this blog post about Boxing one day early on `2026-12-25`.
+As I am not all too familiar with international holidays in general, I am unfamiliar with Boxing Day in particular. So I am about to commit an off-by-one error by publishing this blog post about _Boxing_ (and _Unboxing_) one day early on `2026-12-25`.
 
 ## Boxing
 
-When converting a value type (`struct`) to either an `object` or an `interface` that the type implements, implicitly or explicit, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
+When converting a value type (`struct`) to either an `object` or an `interface` that the type implements, implicitly or explicitly, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
 
 ```CSharp
 int number = 2026;
@@ -49,7 +49,7 @@ string text = String.Format(CultureInfo.InvariantCulture, "Date: {0}, Time: {1}"
 Console.WriteLine(text); // Date: 12/25/2026, Time: 06:00
 ```
 
-However, although powerful, boxing conversions are not for free, as a new independent object is instantiated on the heap:
+However, although powerful, _boxing_ conversions are not for free, as a new independent object is instantiated on the heap:
 
 ```CSharp
 int value = 1;
@@ -87,12 +87,12 @@ public IFormattable Boxing_Int32_To_Interface() => _number;
 | Boxing_Int32_To_Interface     |  5.480 ns |      24 B |
 ```
 
-In order to avoid these boxing allocations, generic types and members can be used, such as `List<T>`, `Span<T>`, and LINQ extension methods.
+In order to avoid these _boxing_ allocations, generic types and members can be used, such as `List<T>`, `Span<T>`, and LINQ extension methods.
 
 ### Example: ImmutableArray
 
 Let's take `ImmutableArray<T>` as an example. `ImmutableArray<T>` is a thin wrapper over an _SZ Array_, implemented as a `struct`, with none of its members allowing mutation
-`ImmutableArray<T>` also implements the `IEnumerable<T>` interface, rendering it eligible for all of the `System.Linq.Enumerable` extension methods. Since these invocations would incur an implicit boxing operation to `IEnumerable<T>`, there are also `System.Linq.ImmutableArrayExtensions` that accept an `ImmutableArray<T>` in order to avoid boxing, like `Select` and `Where`. However, there is currently no such overload for `Sum`, hence the compiler binds to a method of the `IEnumerable<T>` variant that causes a boxing allocation at runtime.
+`ImmutableArray<T>` also implements the `IEnumerable<T>` interface, rendering it eligible for all the `System.Linq.Enumerable` extension methods. Since these invocations would incur an implicit _boxing_ operation to `IEnumerable<T>`, there are also `System.Linq.ImmutableArrayExtensions` that accept an `ImmutableArray<T>` in order to avoid _boxing_, like `Select` and `Where`. However, there is currently no such overload for `Sum`, hence the compiler binds to a method of the `IEnumerable<T>` variant that causes a _boxing_ allocation at runtime.
 
 ```CSharp
 private ImmutableArray<int> _array;
@@ -121,14 +121,14 @@ public int Sum_Span()
 
 The last benchmark shows an alternative using `AsSpan`. Typically, conversion methods prefixed with `As` are allocation-free, whereas conversion methods starting with `To` (e.g. `ToString`) may cause heap allocations.
 
-Additionally, the last benchmark also shows the use of "Generic Math". Generic math was introduced in **.NET 7** (previewed in **.NET 6**) that comprises a set of generic interfaces which enable writing generic algorithms.
+Additionally, the last benchmark also shows the use of "Generic Math". Generic math was introduced in **.NET 7** (previewed in **.NET 6**) that comprises a set of generic interfaces that enable writing generic algorithms.
 For example, members on `System.Math` are mostly of type `double`, requiring a separate `System.MathF` for `float`-based arithmetic. Also the `System.Linq.Enumerable.Sum` extension method has five overloads (`int`, `long`, `float`, `double`, `decimal`).
 Now, with generic math, you can write a single Sum-Method that works with every numeric type satisfying the required generic interfaces. Well, at least you do not need to overload by numeric type anymore, but perhaps by generic collection type (e.g. `T[], IEnumerable<T>`, `ReadOnlySpan<T>`) in order to combine broad support and great performance.
 
 ### Example: Logging
 
 Consider this `ILogger` Extension Method: `Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(this ILogger logger, string? message, params object?[] args)`.
-Passing `args` to format the message template will not only allocate an `object`-Array, but will also box each instance of a value type passed.
+Passing `args` to format the message template will not only allocate an `object`-Array but will also box each instance of a value type passed.
 This is why high-performance logging and compile-time logging source generation were introduced:
 
 ```CSharp
@@ -159,13 +159,13 @@ private partial void LogDate(int year, int month, int day);
 | Log_Method        |  5.561 ns |         - |
 ```
 
-The _120 bytes_ allocated stem from the implicitly created `params`-`object`-Array, comprising an `object[3]` (_48 bytes_) plus 3 x boxing of `int` (_24 B_ each).
+The _120 bytes_ allocated stem from the implicitly created `params`-`object`-Array, comprising an `object[3]` (_48 bytes_) plus 3 x _boxing_ of `int` (_24 B_ each).
 
-Source-generated logging utilizes `LoggerMessage.Define` and performs an `ILogger.IsEnabled(LogLevel)`-check to achieve best performance.
+Source-generated logging utilizes `LoggerMessage.Define` and performs an `ILogger.IsEnabled(LogLevel)`-check to achieve the best performance.
 
 ### Example: TagList
 
-As a final example for boxing, I want to highlight `System.Diagnostics.TagList`. The `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags on the stack, and instead creating a backing store on the heap for 9 or more tags.
+As a final example for _boxing_, I want to highlight `System.Diagnostics.TagList`. The `TagList` is a collection of `KeyValuePair<string, object?>` that is optimized for memory allocations by storing up to eight tags on the stack and instead creating a backing store on the heap for 9 or more tags.
 
 When implementing the `TagList`, a mistake was made that cannot be fixed without a binary-breaking change:
 The implicit interface implementation of `IEnumerable<T>.GetEnumerator()` does not return the `struct`-based `TagList.Enumerator`, but an `IEnumerator<KeyValuePair<string, object?>>`. In contrast, `System.Collections.Generic.List<T>` has an implementation of `GetEnumerator()` that returns the nested `List<T>.Enumerator` value type, alongside the generic and non-generic explicit interface implementations inherited from `IEnumerable<T>`.
@@ -220,7 +220,7 @@ namespace System.Diagnostics
 }
 ```
 
-This performance patterns (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But without returning the nested `struct`-Enumerator in the method signature, yet instantiating it in the method implementation (see `TagList`), an implicit boxing allocation occurs.
+This performance patterns (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But without returning the nested `struct`-Enumerator in the method signature, yet instantiating it in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
 
 ```CSharp
 public static void Enumerate(List<KeyValuePair<string, object?>> list)
@@ -347,8 +347,8 @@ There is so much more that can be discussed about `TagList`. But this is a post 
 
 ## Unboxing
 
-Unboxing is the inverse operation of converting the value type back from `object` or an implemented `interface` and possibly putting the value on the stack.
-Unboxing is always explicit as it may fail with an `NullReferenceException` or an `InvalidCastException`.
+_Unboxing_ is the inverse operation of converting the value type back from `object` - or an implemented `interface` - and possibly putting the value on the stack.
+_Unboxing_ is always explicit, as it may fail with an `NullReferenceException` or an `InvalidCastException`.
 
 ```CSharp
 object boxed = 2026;
@@ -384,7 +384,7 @@ else if (boxed is int int32)
 }
 ```
 
-Unboxing is not for free either. Although no additional heap allocations are caused, still a rather heavy type cast is performed.
+Just like _Boxing_, _Unboxing_ is not for free either. Although no additional heap allocations are caused, a rather heavy type cast is still performed.
 
 ### Example: Unsafe
 
@@ -405,7 +405,7 @@ point.Y = 5.0f;
 Method(box);
 ```
 
-The above reuses a single box of _24 bytes_, rather than boxing the mutable value type three times and allocating _72 bytes_.
+The above reuses a single box of _24 bytes_, rather than _boxing_ the mutable value type three times and allocating _72 bytes_.
 
 The method `Unbox<T>(object)` is not without reason in the `Unsafe` class, so be aware:
 
@@ -414,7 +414,7 @@ The method `Unbox<T>(object)` is not without reason in the `Unsafe` class, so be
 
 ## Summary
 
-Materializing my knowledge of Boxing and Unboxing, and analyzing the performance implications of this concept, has led us to exploring techniques to avoid the potential overhead involved.
+Materializing my knowledge of _boxing_ and _unboxing_, and analyzing the performance implications of this concept, has led us to exploring techniques to avoid the potential overhead involved.
 Thank you very much for reading this blog post.
 
 ## Would you like to know more?
@@ -430,4 +430,5 @@ Thank you very much for reading this blog post.
 
 [`goto` top](#boxing-and-unboxing) | [Edit this page](https://github.com/Flash0ver/dotnet-in-a-flash/edit/main/blog/Boxing-Unboxing.md) (fixes and improvements are appreciated) | [Create a new issue](https://github.com/Flash0ver/dotnet-in-a-flash/issues/new?title=fix(boxing-unboxing):&body=Describe+the+problem+with+the+blog+post:+_Boxing-Unboxing_)
 
+[csharp-advent]: https://csadvent.christmas
 [docs-dotnet-csharp-programming-guide-types-boxing-and-unboxing]: https://learn.microsoft.com/dotnet/csharp/programming-guide/types/boxing-and-unboxing
