@@ -21,7 +21,7 @@ As I am not very familiar with international holidays in general, I am also unfa
 
 ## Boxing
 
-When converting a value type (`struct`) to an `object` or an `interface` that the type implements, either implicitly or explicitly, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
+When converting a [Value Type][docs-dotnet-csharp-language-reference-builtin-types-value-types] (`struct`) to an `object` or an `interface` that the type implements, either implicitly or explicitly, the value is boxed onto the managed heap. Each boxed value is a separate `System.Object`.
 
 ```CSharp
 int number = 2026;
@@ -40,7 +40,7 @@ Console.WriteLine($"Implicit: {@implicit.ToString("yyyy-MM-dd HH:mm:ss.fffffff",
 Console.WriteLine($"Explicit: {@explicit.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture)}"); // Explicit: 2026-12-25 06:00:00.0000000
 ```
 
-For members receiving `object`, you can generally pass either a reference type (`class`) or a value type (`struct`). You cannot pass a `ref struct`, though, such as `Span<T>` or `ReadOnlySpan<T>`, because such types cannot be boxed and must live only on the stack.
+For members receiving `object`, you can generally pass either a [Reference Type][docs-dotnet-csharp-language-reference-keywords-reference-types] (`class`) or a [Value Type][docs-dotnet-csharp-language-reference-builtin-types-value-types] (`struct`). You cannot pass a `ref struct`, though, such as `Span<T>` or `ReadOnlySpan<T>`, because such types cannot be boxed and must live only on the stack.
 
 ```CSharp
 DateOnly date = new(2026, 12, 25);
@@ -63,7 +63,7 @@ Console.WriteLine($"Box: {box}"); // Box: 1
 Let's gather evidence with `BenchmarkDotNet`, measuring both runtime duration and heap memory allocation.
 
 > [!NOTE]
-> `BenchmarkDotNet` is a framework for authoring and executing micro-benchmarks.
+> [BenchmarkDotNet][benchmarkdotnet] is a framework for authoring and executing micro-benchmarks.
 > You can think of them as unit tests for performance.
 
 ```CSharp
@@ -141,9 +141,9 @@ Intel Core i7-8550U CPU 1.80GHz (Max: 1.99GHz) (Kaby Lake R), 1 CPU, 8 logical a
 The last benchmark shows an alternative using `AsSpan`.
 Typically, conversion methods prefixed with `As` provide an allocation-free view over existing data, whereas conversion methods starting with `To` (e.g. `ToString`) often create a copy or another new representation. These prefixes do not guarantee allocation behavior for every API.
 
-Additionally, the last benchmark also shows the use of "generic math". Introduced in **.NET 7** (and previewed in **.NET 6**), generic math comprises a set of generic interfaces that enable writing generic algorithms.
+Additionally, the last benchmark also shows the use of [Generic Math][docs-dotnet-standard-generics-math]. Introduced in **.NET 7** (and previewed in **.NET 6**), _generic math_ comprises a set of generic interfaces that enable writing generic algorithms.
 Historically, members of `System.Math` primarily operate on `double`, requiring a separate `System.MathF` type for `float`-based arithmetic. The `System.Linq.Enumerable.Sum` extension method even has five overloads (`int`, `long`, `float`, `double`, and `decimal`).
-With generic math, you can write a single `Sum` method that works with every numeric type that satisfies the required generic interfaces. This eliminates the need to overload by numeric type, although you may still need to overload by collection type (for example, `T[]`, `IEnumerable<T>`, or `ReadOnlySpan<T>`) to combine broad support with high performance.
+With _generic math_, you can write a single `Sum` method that works with every numeric type that satisfies the required generic interfaces. This eliminates the need to overload by numeric type, although you may still need to overload by collection type (for example, `T[]`, `IEnumerable<T>`, or `ReadOnlySpan<T>`) to combine broad support with high performance.
 
 ### Example: Logging
 
@@ -246,7 +246,7 @@ namespace System.Diagnostics
 }
 ```
 
-This performance pattern (see `List<T>`) allows the compiler to lower a `foreach` statement to use the stack-allocated `List<T>.Enumerator`. But if the public method signature does not return the nested `struct` enumerator and instead instantiates it only in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
+This performance pattern (see `List<T>`) allows the compiler to lower [a `foreach` statement][docs-dotnet-csharp-language-reference-statements-iteration-statements-the-foreach-statement] to use the stack-allocated `List<T>.Enumerator`. But if the public method signature does not return the nested `struct` enumerator and instead instantiates it only in the method implementation (see `TagList`), an implicit _boxing_ allocation occurs.
 
 ```CSharp
 public static void Enumerate(List<KeyValuePair<string, object?>> list)
@@ -312,6 +312,7 @@ Also note that passing `TagList` _by reference_ (`ByRef` in _Visual Basic_) avoi
 Iterating through a `TagList` with a `foreach` statement boxes this large `struct` when the instantiated `TagList.Enumerator` is converted to an `IEnumerator<T>`.
 Don't worry, though: **.NET 10** provides a solution.
 The JIT can now apply _devirtualization_ (and possibly _inlining_) - powered by _Dynamic PGO_ (_profile-guided optimization_) - to "see through" the interface signature and identify the actual `struct`-based enumerator type.
+You can read more in the infamous [Performance Improvements in .NET 10][blog-dotnet-performance-improvements-in-net-10] blog post.
 
 ```CSharp
 private List<KeyValuePair<string, object?>> _list = null!;
@@ -422,7 +423,7 @@ Like _boxing_, _unboxing_ is not free. It does not cause additional heap allocat
 ### Example: Unsafe
 
 Is any of my blog posts complete without entering the danger zone? Hmm ... I should think about that sometime, but it is not this day ... anyway.
-When a member that receives an `object` is invoked repeatedly with values of the same value type, you might consider using `System.Runtime.CompilerServices.Unsafe.Unbox<T>(object)` on a hot path.
+When a member that receives an `object` is invoked repeatedly with values of the same value type, you might consider using [System.Runtime.CompilerServices.Unsafe.Unbox<T>(object)][docs-dotnet-api-system-runtime-compilerservices-unsafe-unbox] on a hot path.
 `Unsafe.Unbox<T>(object)` returns a _mutable reference_ to the boxed value, allowing you to modify and reuse the same box.
 
 ```CSharp
@@ -464,4 +465,11 @@ Thank you very much for reading this blog post.
 [`goto` top](#boxing-and-unboxing) | [Edit this page](https://github.com/Flash0ver/dotnet-in-a-flash/edit/main/blog/Boxing-Unboxing.md) (fixes and improvements are appreciated) | [Create a new issue](https://github.com/Flash0ver/dotnet-in-a-flash/issues/new?title=fix(boxing-unboxing):&body=Describe+the+problem+with+the+blog+post:+_Boxing-Unboxing_)
 
 [csharp-advent]: https://csadvent.christmas
-[docs-dotnet-csharp-programming-guide-types-boxing-and-unboxing]: https://learn.microsoft.com/dotnet/csharp/programming-guide/types/boxing-and-unboxing
+[benchmarkdotnet]: https://benchmarkdotnet.org/
+[docs-dotnet-standard-generics-math]: https://learn.microsoft.com/dotnet/standard/generics/math?wt.mc_id=DT-MVP-5005026
+[docs-dotnet-csharp-language-reference-builtin-types-value-types]: https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/value-types?wt.mc_id=DT-MVP-5005026
+[docs-dotnet-csharp-language-reference-keywords-reference-types]: https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/reference-types?wt.mc_id=DT-MVP-5005026
+[docs-dotnet-api-system-runtime-compilerservices-unsafe-unbox]: https://learn.microsoft.com/dotnet/api/system.runtime.compilerservices.unsafe.unbox?wt.mc_id=DT-MVP-5005026
+[docs-dotnet-csharp-language-reference-statements-iteration-statements-the-foreach-statement]: https://learn.microsoft.com/dotnet/csharp/language-reference/statements/iteration-statements?wt.mc_id=DT-MVP-5005026#the-foreach-statement
+[docs-dotnet-csharp-programming-guide-types-boxing-and-unboxing]: https://learn.microsoft.com/dotnet/csharp/programming-guide/types/boxing-and-unboxing?wt.mc_id=DT-MVP-5005026
+[blog-dotnet-performance-improvements-in-net-10]: https://devblogs.microsoft.com/dotnet/performance-improvements-in-net-10/?wt.mc_id=DT-MVP-5005026
